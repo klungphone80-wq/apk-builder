@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>APK Builder</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: single tool column — connection card, big build console, history; setup in a second tab */
+:root{
+  --bg:#f3f5f2; --surface:#ffffff; --sunk:#e8ece6; --line:#d3dacf;
+  --fg:#18201b; --muted:#5d6a61;
+  --accent:#167a4e; --accent-ink:#ffffff; --accent-soft:#dcefe4;
+  --ok:#167a4e; --warn:#a86400; --bad:#c0362c; --run:#2d63c8;
+  --font-ui:"IBM Plex Sans Thai",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --r:10px;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111613; --surface:#18201b; --sunk:#0d110f; --line:#2a352e;
+  --fg:#e5ece6; --muted:#93a198;
+  --accent:#3ccf8a; --accent-ink:#06210f; --accent-soft:#16372a;
+  --ok:#3ccf8a; --warn:#f0a63a; --bad:#ff6b5e; --run:#6f9cff;
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#111613; --surface:#18201b; --sunk:#0d110f; --line:#2a352e;
+  --fg:#e5ece6; --muted:#93a198;
+  --accent:#3ccf8a; --accent-ink:#06210f; --accent-soft:#16372a;
+  --ok:#3ccf8a; --warn:#f0a63a; --bad:#ff6b5e; --run:#6f9cff;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.6 var(--font-ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:24px 64px}
+.wrap{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--accent);display:grid;place-items:center;color:var(--accent-ink)}
+h1{font-size:1.35rem;margin:0;line-height:1.2}
+.sub{color:var(--muted);font-size:.85rem;margin:0}
+.tabs{display:flex;gap:4px;background:var(--sunk);padding:4px;border-radius:999px}
+.tabs button{border:0;background:transparent;color:var(--muted);font:inherit;font-weight:600;padding:6px 16px;border-radius:999px;cursor:pointer}
+.tabs button[aria-selected="true"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 2px rgba(0,0,0,.08)}
+section.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+h2{font-size:1rem;margin:0;display:flex;align-items:center;gap:8px;text-wrap:balance}
+.step-no{font-family:var(--font-mono);font-size:.75rem;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;font-weight:600;color:var(--muted);min-width:0}
+input,select{font:inherit;font-size:.95rem;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 11px;width:100%;min-width:0}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.check{flex-direction:row;align-items:center;gap:8px;font-weight:500;color:var(--fg)}
+.check input{width:auto}
+.hint{font-size:.8rem;color:var(--muted);margin:0}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{font:inherit;font-weight:600;border-radius:8px;padding:9px 16px;border:1px solid var(--line);background:var(--surface);color:var(--fg);cursor:pointer;display:inline-flex;align-items:center;gap:8px;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.big{font-size:1.05rem;padding:14px 26px;border-radius:12px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.segment{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.segment button{font:inherit;border:0;background:var(--bg);color:var(--muted);padding:9px 18px;cursor:pointer;font-weight:600}
+.segment button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.conn{display:flex;align-items:center;gap:8px;font-size:.85rem;color:var(--muted)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:none}
+.dot.ok{background:var(--ok)}.dot.bad{background:var(--bad)}
+/* console */
+.console{background:var(--sunk);border-radius:var(--r);padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.status-line{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.status-big{font-weight:700;font-size:1.05rem}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:.85rem}
+.bar{height:6px;background:var(--line);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .4s}
+.bar.running>i{background:var(--run)}
+.bar.fail>i{background:var(--bad)}
+ol.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+ol.steps li{display:flex;gap:10px;align-items:center;font-size:.88rem;padding:3px 0}
+.ico{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;font-size:11px;font-weight:700;border:2px solid var(--line);color:transparent}
+.ico.done{background:var(--ok);border-color:var(--ok);color:var(--accent-ink)}
+.ico.run{border-color:var(--run);border-top-color:transparent;animation:spin .9s linear infinite}
+.ico.fail{background:var(--bad);border-color:var(--bad);color:#fff}
+.ico.skip{border-style:dashed}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ico.run{animation:none}.bar>i{transition:none}}
+.downloads{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.dl-list{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0}
+.dl{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;min-width:0}
+.dl .name{font-family:var(--font-mono);font-size:.82rem;overflow-wrap:anywhere;min-width:0}
+.qr{background:#fff;padding:10px;border-radius:8px;display:flex;flex-direction:column;align-items:center;gap:6px}
+.qr p{margin:0;font-size:.72rem;color:#333}
+.msg{border-radius:8px;padding:10px 12px;font-size:.88rem;border:1px solid var(--line);background:var(--surface)}
+.msg.bad{border-color:var(--bad);color:var(--bad)}
+.msg.ok{border-color:var(--ok)}
+/* history */
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.86rem}
+th{text-align:left;font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--sunk)}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:.78rem;font-weight:600;background:var(--sunk)}
+.pill.success{color:var(--ok)}.pill.failure{color:var(--bad)}.pill.running{color:var(--run)}.pill.cancelled{color:var(--muted)}
+.empty{color:var(--muted);font-size:.88rem;padding:8px 0}
+pre.code{background:var(--sunk);border-radius:8px;padding:14px;overflow-x:auto;font:12.5px/1.55 var(--font-mono);margin:0;max-height:360px}
+ol.guide{margin:0;padding-left:1.2em;display:flex;flex-direction:column;gap:6px}
+code{font-family:var(--font-mono);font-size:.85em;background:var(--sunk);padding:1px 5px;border-radius:4px}
+a{color:var(--accent)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+      </div>
+      <div>
+        <h1>APK Builder</h1>
+        <p class="sub">กดปุ่มเดียว build APK บน GitHub Actions</p>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-build" aria-selected="true">Build</button>
+      <button role="tab" id="tab-setup" aria-selected="false">ตั้งค่าครั้งแรก</button>
+    </div>
+  </header>
+
+  <!-- BUILD VIEW -->
+  <div id="view-build" class="wrap" style="max-width:none;width:100%">
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2><span class="step-no">1</span> เชื่อมต่อ GitHub</h2>
+        <div class="conn"><span class="dot" id="conn-dot"></span><span id="conn-text">ยังไม่ได้เชื่อมต่อ</span></div>
+      </div>
+      <div class="grid">
+        <label for="token">GitHub Token
+          <input id="token" type="password" placeholder="github_pat_… หรือ ghp_…" autocomplete="off">
+        </label>
+        <label for="repo">Repository (owner/repo)
+          <input id="repo" type="text" placeholder="yourname/my-launcher" autocomplete="off">
+        </label>
+        <label for="branch">Branch
+          <input id="branch" type="text" value="main">
+        </label>
+        <label for="workflow">ไฟล์ workflow
+          <input id="workflow" type="text" value="build-apk.yml">
+        </label>
+      </div>
+      <div class="row" style="justify-content:space-between">
+        <label class="check" for="remember"><input id="remember" type="checkbox"> จำ token ไว้ในเบราว์เซอร์นี้</label>
+        <button class="btn" id="connect">ตรวจสอบการเชื่อมต่อ</button>
+      </div>
+      <p class="hint">Token อยู่แค่ในเบราว์เซอร์ของคุณ และส่งตรงไปที่ api.github.com เท่านั้น ยังไม่มี token? ดูแท็บ “ตั้งค่าครั้งแรก”</p>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-no">2</span> Build</h2>
+      <div class="row" style="gap:18px">
+        <div class="segment" role="group" aria-label="ประเภท build">
+          <button id="bt-debug" aria-pressed="true">Debug</button>
+          <button id="bt-release" aria-pressed="false">Release</button>
+        </div>
+        <label class="check" for="make-release"><input id="make-release" type="checkbox" checked> ทำลิงก์ดาวน์โหลด + QR</label>
+        <label for="java" style="flex-direction:row;align-items:center;gap:8px">JDK
+          <select id="java" style="width:auto"><option>17</option><option>21</option></select>
+        </label>
+      </div>
+      <p class="hint" id="bt-hint">Debug ติดตั้งบนมือถือได้ทันที เหมาะกับการทดสอบ</p>
+      <div><button class="btn primary big" id="build">▶ Build APK</button></div>
+
+      <div class="console" id="console">
+        <div class="status-line">
+          <span class="status-big" id="st-title">พร้อม build</span>
+          <span class="mono" id="st-time">—</span>
+        </div>
+        <div class="bar" id="bar"><i id="bar-fill"></i></div>
+        <ol class="steps" id="steps"><li class="empty">ขั้นตอนการ build จะแสดงที่นี่ เช่น Checkout → Setup JDK → Build APK → Upload</li></ol>
+        <div id="result"></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>ประวัติการ build</h2>
+        <button class="btn" id="refresh">รีเฟรช</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>สถานะ</th><th>Branch</th><th>เริ่ม</th><th>ใช้เวลา</th><th></th></tr></thead>
+          <tbody id="history"><tr><td colspan="6" class="empty">เชื่อมต่อ GitHub แล้วประวัติจะแสดงที่นี่ คลิกแถวเพื่อดูรายละเอียดและดาวน์โหลด</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- SETUP VIEW -->
+  <div id="view-setup" class="wrap" style="max-width:none;width:100%" hidden>
+    <section class="card">
+      <h2><span class="step-no">A</span> สร้าง GitHub Token</h2>
+      <ol class="guide">
+        <li>ไปที่ <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com → Settings → Fine-grained tokens</a></li>
+        <li>Repository access: เลือกเฉพาะ repo ของแอป</li>
+        <li>Permissions: <b>Actions</b> = Read and write, <b>Contents</b> = Read and write, <b>Workflows</b> = Read and write</li>
+        <li>กด Generate แล้วคัดลอกมาวางในช่อง GitHub Token</li>
+      </ol>
+      <p class="hint">แบบ classic token ใช้ scope <code>repo</code> และ <code>workflow</code></p>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-no">B</span> ติดตั้ง workflow ลง repo</h2>
+      <p class="hint">โปรเจกต์ Android ต้องมี <code>gradlew</code> อยู่ที่ root ของ repo ปุ่มนี้จะสร้างไฟล์ <code>.github/workflows/build-apk.yml</code> ให้อัตโนมัติ</p>
+      <div class="row">
+        <button class="btn primary" id="install">ติดตั้ง workflow ให้อัตโนมัติ</button>
+        <button class="btn" id="copy-yaml">คัดลอก YAML</button>
+      </div>
+      <div id="install-msg"></div>
+      <pre class="code" id="yaml-view"></pre>
+    </section>
+
+    <section class="card">
+      <h2><span class="step-no">C</span> Release ที่เซ็นแล้ว (ไม่บังคับ)</h2>
+      <p class="hint">ถ้า build แบบ Release โดยไม่มี keystore จะได้ไฟล์ unsigned ที่ติดตั้งไม่ได้ ตั้งค่าแบบนี้ครั้งเดียว:</p>
+      <ol class="guide">
+        <li>แปลง keystore เป็น base64: <code>base64 -w0 release.jks</code></li>
+        <li>ใน repo → Settings → Secrets and variables → Actions เพิ่ม: <code>KEYSTORE_BASE64</code>, <code>KEYSTORE_PASSWORD</code>, <code>KEY_ALIAS</code>, <code>KEY_PASSWORD</code></li>
+        <li>เพิ่มโค้ดนี้ใน <code>app/build.gradle.kts</code>:</li>
+      </ol>
+      <pre class="code">android {
+    signingConfigs {
+        create("release") {
+            System.getenv("KEYSTORE_PATH")?.let {
+                storeFile = file(it)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv("KEYSTORE_PATH") != null) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+}</pre>
+    </section>
+  </div>
+</div>
+
+<script type="text/plain" id="wf-yaml">
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "ประเภท build (debug หรือ release)"
+        type: choice
+        options: [debug, release]
+        default: debug
+      make_release:
+        description: "สร้าง GitHub Release พร้อมไฟล์ APK ให้ดาวน์โหลด"
+        type: boolean
+        default: true
+      java_version:
+        description: "เวอร์ชัน JDK"
+        type: string
+        default: "17"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ inputs.java_version }}
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode keystore
+        if: inputs.build_type == 'release' && env.KEYSTORE_BASE64 != ''
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assemble${{ inputs.build_type == 'release' && 'Release' || 'Debug' }} --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-${{ inputs.build_type }}-${{ github.run_number }}
+          path: "**/build/outputs/apk/**/*.apk"
+          if-no-files-found: error
+
+      - name: Create release
+        if: inputs.make_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: "Build #${{ github.run_number }} (${{ inputs.build_type }})"
+          prerelease: true
+          files: "**/build/outputs/apk/**/*.apk"
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const YAML = $('#wf-yaml').textContent.replace(/^\n/, '');
+$('#yaml-view').textContent = YAML;
+
+/* ---------- storage (best effort) ---------- */
+const store = {
+  get(k, s = localStorage) { try { return s.getItem(k); } catch { return null; } },
+  set(k, v, s = localStorage) { try { v == null ? s.removeItem(k) : s.setItem(k, v); } catch {} }
+};
+const fields = ['repo', 'branch', 'workflow'];
+fields.forEach(f => { const v = store.get('apkb.' + f); if (v) $('#' + f).value = v; });
+const savedToken = store.get('apkb.token') || store.get('apkb.token', sessionStorage);
+if (savedToken) $('#token').value = savedToken;
+$('#remember').checked = !!store.get('apkb.token');
+
+function cfg() {
+  const c = {
+    token: $('#token').value.trim(),
+    repo: $('#repo').value.trim().replace(/^https?:\/\/github\.com\//, '').replace(/\.git$/, '').replace(/\/$/, ''),
+    branch: $('#branch').value.trim() || 'main',
+    workflow: $('#workflow').value.trim() || 'build-apk.yml'
+  };
+  fields.forEach(f => store.set('apkb.' + f, c[f]));
+  if ($('#remember').checked) { store.set('apkb.token', c.token); store.set('apkb.token', null, sessionStorage); }
+  else { store.set('apkb.token', null); store.set('apkb.token', c.token, sessionStorage); }
+  return c;
+}
+
+/* ---------- GitHub API ---------- */
+function explain(status, msg) {
+  const m = msg ? ` (${msg})` : '';
+  if (status === 401) return 'Token ไม่ถูกต้องหรือหมดอายุ ลองสร้างใหม่' + m;
+  if (status === 403) return 'Token ไม่มีสิทธิ์พอ ตรวจ Permissions: Actions, Contents, Workflows' + m;
+  if (status === 404) return 'ไม่พบ repo หรือไฟล์ workflow ตรวจชื่อ owner/repo และติดตั้ง workflow ในแท็บ “ตั้งค่าครั้งแรก”' + m;
+  if (status === 422) return 'GitHub ปฏิเสธคำสั่ง อาจเพราะไม่มี branch นี้ หรือ workflow ยังไม่มี workflow_dispatch' + m;
+  return `เกิดข้อผิดพลาด ${status}` + m;
+}
+async function api(path, opts = {}) {
+  const c = cfg();
+  if (!c.token) throw new Error('กรุณาใส่ GitHub Token');
+  if (!/^[^/]+\/[^/]+$/.test(c.repo)) throw new Error('กรุณาใส่ Repository ในรูปแบบ owner/repo');
+  let r;
+  try {
+    r = await fetch('https://api.github.com' + path.replace('{repo}', c.repo), {
+      ...opts,
+      headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28',
+        Authorization: 'Bearer ' + c.token, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) }
+    });
+  } catch { throw new Error('เชื่อมต่อ GitHub ไม่ได้ ตรวจอินเทอร์เน็ต'); }
+  if (!r.ok) { let m; try { m = (await r.json()).message; } catch {} const e = new Error(explain(r.status, m)); e.status = r.status; throw e; }
+  if (r.status === 204) return null;
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+
+/* ---------- helpers ---------- */
+const esc = s => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function dur(ms) { if (!(ms >= 0)) return '—'; const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; }
+function ago(iso) { const s = (Date.now() - new Date(iso)) / 1000; if (s < 60) return 'เมื่อสักครู่'; if (s < 3600) return Math.floor(s / 60) + ' นาทีที่แล้ว'; if (s < 86400) return Math.floor(s / 3600) + ' ชม.ที่แล้ว'; return Math.floor(s / 86400) + ' วันที่แล้ว'; }
+function fmtSize(b) { return b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.round(b / 1024) + ' KB'; }
+function runState(run) { if (run.status !== 'completed') return 'running'; return run.conclusion || 'cancelled'; }
+const stateLabel = { running: 'กำลัง build', success: 'สำเร็จ', failure: 'ล้มเหลว', cancelled: 'ยกเลิก', skipped: 'ข้าม', timed_out: 'หมดเวลา' };
+function setConn(ok, text) { $('#conn-dot').className = 'dot ' + (ok ? 'ok' : ok === false ? 'bad' : ''); $('#conn-text').textContent = text; }
+
+/* ---------- tabs ---------- */
+function showTab(name) {
+  $('#tab-build').setAttribute('aria-selected', name === 'build');
+  $('#tab-setup').setAttribute('aria-selected', name === 'setup');
+  $('#view-build').hidden = name !== 'build';
+  $('#view-setup').hidden = name !== 'setup';
+}
+$('#tab-build').onclick = () => showTab('build');
+$('#tab-setup').onclick = () => showTab('setup');
+
+/* ---------- build type ---------- */
+let buildType = 'debug';
+function setType(t) {
+  buildType = t;
+  $('#bt-debug').setAttribute('aria-pressed', t === 'debug');
+  $('#bt-release').setAttribute('aria-pressed', t === 'release');
+  $('#bt-hint').textContent = t === 'debug'
+    ? 'Debug ติดตั้งบนมือถือได้ทันที เหมาะกับการทดสอบ'
+    : 'Release ต้องตั้งค่า keystore ก่อน (แท็บ “ตั้งค่าครั้งแรก” ข้อ C) ไม่งั้นจะได้ไฟล์ unsigned ที่ติดตั้งไม่ได้';
+}
+$('#bt-debug').onclick = () => setType('debug');
+$('#bt-release').onclick = () => setType('release');
+
+/* ---------- connect ---------- */
+async function connect() {
+  setConn(null, 'กำลังตรวจสอบ…');
+  try {
+    const c = cfg();
+    const repo = await api('/repos/{repo}');
+    try { await api(`/repos/{repo}/actions/workflows/${encodeURIComponent(c.workflow)}`); }
+    catch (e) { if (e.status === 404) { setConn(false, `เชื่อม ${repo.full_name} ได้ แต่ยังไม่มี ${c.workflow}`); return false; } throw e; }
+    setConn(true, `เชื่อมต่อ ${repo.full_name} แล้ว`);
+    loadHistory();
+    return true;
+  } catch (e) { setConn(false, e.message); return false; }
+}
+$('#connect').onclick = connect;
+
+/* ---------- console rendering ---------- */
+let tracking = 0, timer = null;
+function setConsole({ title, start, end, pct, mode }) {
+  if (title != null) $('#st-title').textContent = title;
+  clearInterval(timer);
+  const tick = () => $('#st-time').textContent = start ? '⏱ ' + dur((end ? new Date(end) : Date.now()) - new Date(start)) : '—';
+  tick(); if (start && !end) timer = setInterval(tick, 1000);
+  $('#bar').className = 'bar ' + (mode || '');
+  $('#bar-fill').style.width = (pct ?? 0) + '%';
+}
+function renderSteps(jobs) {
+  const steps = jobs.flatMap(j => j.steps || []).filter(s => !/^(Set up job|Complete job|Post )/.test(s.name));
+  if (!steps.length) { $('#steps').innerHTML = '<li class="empty">กำลังรอเครื่อง build ของ GitHub…</li>'; return 3; }
+  $('#steps').innerHTML = steps.map(s => {
+    let cls = '', mark = '';
+    if (s.status === 'completed') {
+      if (s.conclusion === 'success') { cls = 'done'; mark = '✓'; }
+      else if (s.conclusion === 'skipped') { cls = 'skip'; }
+      else { cls = 'fail'; mark = '✕'; }
+    } else if (s.status === 'in_progress') cls = 'run';
+    return `<li><span class="ico ${cls}">${mark}</span><span>${esc(s.name)}</span></li>`;
+  }).join('');
+  const done = steps.filter(s => s.status === 'completed').length;
+  return Math.max(5, Math.round(done / steps.length * 100));
+}
+
+async function showResult(run) {
+  const st = runState(run);
+  const res = $('#result');
+  if (st !== 'success') {
+    res.innerHTML = `<div class="msg bad">Build ${esc(stateLabel[st] || st)} ดูรายละเอียดข้อผิดพลาดได้ที่ <a href="${esc(run.html_url)}" target="_blank" rel="noopener">log บน GitHub</a></div>`;
+    return;
+  }
+  res.innerHTML = '<p class="hint">กำลังเตรียมลิงก์ดาวน์โหลด…</p>';
+  let assets = [], arts = [];
+  try { const rel = await api(`/repos/{repo}/releases/tags/build-${run.run_number}`); assets = (rel.assets || []).filter(a => a.name.endsWith('.apk')); } catch {}
+  try { arts = (await api(`/repos/${'{repo}'}/actions/runs/${run.id}/artifacts`)).artifacts || []; } catch {}
+  let html = '<div class="downloads"><div class="dl-list">';
+  assets.forEach(a => {
+    html += `<div class="dl"><span class="name">${esc(a.name)} · ${fmtSize(a.size)}</span><a class="btn primary" href="${esc(a.browser_download_url)}" target="_blank" rel="noopener">ดาวน์โหลด APK</a></div>`;
+  });
+  arts.forEach(a => {
+    html += `<div class="dl"><span class="name">${esc(a.name)}.zip · ${fmtSize(a.size_in_bytes)}</span><a class="btn" href="${esc(run.html_url)}#artifacts" target="_blank" rel="noopener">เปิดใน GitHub</a></div>`;
+  });
+  if (!assets.length && !arts.length) html += '<div class="msg">Build สำเร็จแต่ไม่พบไฟล์ APK ตรวจว่าโปรเจกต์สร้างไฟล์ไว้ใน build/outputs/apk</div>';
+  html += '</div>';
+  if (assets.length && window.QRCode) html += '<div class="qr"><div id="qr-box"></div><p>สแกนเพื่อลงบนมือถือ</p></div>';
+  html += '</div>';
+  if (!assets.length && arts.length) html += '<p class="hint">เปิดตัวเลือก “ทำลิงก์ดาวน์โหลด + QR” เพื่อได้ลิงก์ APK ตรง ๆ แทนไฟล์ zip</p>';
+  res.innerHTML = `<div class="msg ok" style="margin-bottom:10px">✓ Build สำเร็จ</div>` + html;
+  if (assets.length && window.QRCode) new QRCode($('#qr-box'), { text: assets[0].browser_download_url, width: 132, height: 132 });
+}
+
+async function track(runId) {
+  const my = ++tracking;
+  $('#result').innerHTML = '';
+  while (my === tracking) {
+    let run, jobs;
+    try {
+      run = await api(`/repos/{repo}/actions/runs/${runId}`);
+      jobs = (await api(`/repos/{repo}/actions/runs/${runId}/jobs`)).jobs || [];
+    } catch (e) { $('#result').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; return; }
+    if (my !== tracking) return;
+    const st = runState(run);
+    const pct = renderSteps(jobs);
+    const start = run.run_started_at || run.created_at;
+    if (st === 'running') {
+      setConsole({ title: `Build #${run.run_number} · ${run.status === 'queued' ? 'รอคิว' : 'กำลัง build'}`, start, pct, mode: 'running' });
+      await sleep(4000);
+    } else {
+      setConsole({ title: `Build #${run.run_number} · ${stateLabel[st] || st}`, start, end: run.updated_at, pct: 100, mode: st === 'success' ? '' : 'fail' });
+      $('#build').disabled = false;
+      await showResult(run);
+      loadHistory();
+      return;
+    }
+  }
+}
+
+/* ---------- build ---------- */
+$('#build').onclick = async () => {
+  const c = cfg();
+  $('#build').disabled = true;
+  $('#result').innerHTML = '';
+  $('#steps').innerHTML = '<li class="empty">กำลังส่งคำสั่ง build…</li>';
+  setConsole({ title: 'กำลังส่งคำสั่ง…', pct: 2, mode: 'running' });
+  const since = Date.now() - 15000;
+  try {
+    const resp = await api(`/repos/{repo}/actions/workflows/${encodeURIComponent(c.workflow)}/dispatches`, {
+      method: 'POST',
+      body: JSON.stringify({ ref: c.branch, inputs: { build_type: buildType, make_release: String($('#make-release').checked), java_version: $('#java').value } })
+    });
+    if (resp && resp.workflow_run_id) return track(resp.workflow_run_id);
+    setConsole({ title: 'รอ GitHub เริ่มงาน…', pct: 3, mode: 'running' });
+    for (let i = 0; i < 25; i++) {
+      await sleep(3000);
+      const runs = (await api(`/repos/{repo}/actions/workflows/${encodeURIComponent(c.workflow)}/runs?event=workflow_dispatch&branch=${encodeURIComponent(c.branch)}&per_page=5`)).workflow_runs || [];
+      const run = runs.find(r => new Date(r.created_at).getTime() >= since);
+      if (run) { setConn(true, `เชื่อมต่อ ${c.repo} แล้ว`); return track(run.id); }
+    }
+    throw new Error('ส่งคำสั่งแล้ว แต่ยังไม่เห็นงาน build ลองกดรีเฟรชประวัติ');
+  } catch (e) {
+    setConsole({ title: 'Build ไม่สำเร็จ', pct: 100, mode: 'fail' });
+    $('#steps').innerHTML = '';
+    $('#result').innerHTML = `<div class="msg bad">${esc(e.message)}</div>`;
+    $('#build').disabled = false;
+  }
+};
+
+/* ---------- history ---------- */
+async function loadHistory() {
+  const c = cfg();
+  const tb = $('#history');
+  try {
+    const runs = (await api(`/repos/{repo}/actions/workflows/${encodeURIComponent(c.workflow)}/runs?per_page=10`)).workflow_runs || [];
+    if (!runs.length) { tb.innerHTML = '<tr><td colspan="6" class="empty">ยังไม่มีการ build กด ▶ Build APK เพื่อเริ่มครั้งแรก</td></tr>'; return; }
+    tb.innerHTML = runs.map(r => {
+      const st = runState(r);
+      const end = st === 'running' ? Date.now() : new Date(r.updated_at);
+      return `<tr class="click" data-id="${r.id}" tabindex="0">
+        <td class="mono">${r.run_number}</td>
+        <td><span class="pill ${st === 'running' ? 'running' : st}">${esc(stateLabel[st] || st)}</span></td>
+        <td class="mono">${esc(r.head_branch)}</td>
+        <td>${ago(r.created_at)}</td>
+        <td class="mono">${dur(end - new Date(r.run_started_at || r.created_at))}</td>
+        <td><a href="${esc(r.html_url)}" target="_blank" rel="noopener">log</a></td></tr>`;
+    }).join('');
+  } catch (e) { tb.innerHTML = `<tr><td colspan="6" class="empty">${esc(e.message)}</td></tr>`; }
+}
+$('#history').addEventListener('click', e => {
+  if (e.target.closest('a')) return;
+  const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+  track(tr.dataset.id); $('#console').scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+$('#history').addEventListener('keydown', e => { if (e.key === 'Enter') { const tr = e.target.closest('tr[data-id]'); if (tr) track(tr.dataset.id); } });
+$('#refresh').onclick = loadHistory;
+
+/* ---------- setup: install workflow ---------- */
+$('#copy-yaml').onclick = async () => {
+  try { await navigator.clipboard.writeText(YAML); $('#copy-yaml').textContent = 'คัดลอกแล้ว ✓'; }
+  catch { const r = document.createRange(); r.selectNodeContents($('#yaml-view')); getSelection().removeAllRanges(); getSelection().addRange(r); $('#copy-yaml').textContent = 'เลือกข้อความแล้ว กด Ctrl+C'; }
+  setTimeout(() => $('#copy-yaml').textContent = 'คัดลอก YAML', 2500);
+};
+$('#install').onclick = async () => {
+  const c = cfg();
+  const msg = $('#install-msg');
+  msg.innerHTML = '<p class="hint">กำลังติดตั้ง…</p>';
+  const path = '.github/workflows/' + c.workflow;
+  try {
+    let sha;
+    try { sha = (await api(`/repos/{repo}/contents/${path}?ref=${encodeURIComponent(c.branch)}`)).sha; } catch (e) { if (e.status !== 404) throw e; }
+    const content = btoa(String.fromCharCode(...new TextEncoder().encode(YAML)));
+    await api(`/repos/{repo}/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message: (sha ? 'Update' : 'Add') + ' APK build workflow', content, branch: c.branch, ...(sha ? { sha } : {}) }) });
+    msg.innerHTML = `<div class="msg ok">✓ ${sha ? 'อัปเดต' : 'ติดตั้ง'} <code>${esc(path)}</code> บน branch ${esc(c.branch)} แล้ว กลับไปแท็บ Build แล้วกด ▶ Build APK ได้เลย</div>`;
+    connect();
+  } catch (e) { msg.innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; }
+};
+
+if ($('#token').value && $('#repo').value) connect();
+})();
+</script>
+</body>
+</html>
